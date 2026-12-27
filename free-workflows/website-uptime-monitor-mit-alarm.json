@@ -1,0 +1,158 @@
+{
+  "name": "CodeMeFree Starter: Website Uptime Monitor mit Alarm",
+  "nodes": [
+    {
+      "id": "sticky-uptime-01",
+      "name": "Übersicht Uptime Monitor",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [140, 80],
+      "parameters": {
+        "content": "## 🛡️ Website Uptime Monitor (alle 15 Min.)\n\nKostenloses Starter-Template von **CodeMeFree.de**.\nPrüft deine Website oder deinen Online-Shop regelmäßig auf HTTP 200 OK und schlägt sofort Alarm, falls die Seite nicht erreichbar ist (inkl. 2 Retries gegen Fehlalarme).",
+        "height": 200,
+        "width": 360,
+        "color": 3
+      }
+    },
+    {
+      "id": "sticky-uptime-02",
+      "name": "Einrichtung",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [540, 80],
+      "parameters": {
+        "content": "## 🔑 Zugangsdaten & URL\n\n1. In **Website prüfen** `https://PLACEHOLDER_DEINE_DOMAIN.de` durch deine echte Domain ersetzen.\n2. In **Ausfall-Alarm senden** deine Slack/Discord/Teams-Webhook-URL eintragen.\n3. Workflow oben rechts aktivieren.\n\nMehr Templates: https://codemefree.de/workflows/",
+        "height": 200,
+        "width": 360,
+        "color": 1
+      }
+    },
+    {
+      "id": "node-schedule-01",
+      "name": "Alle 15 Minuten prüfen",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [160, 360],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-http-check-02",
+      "name": "Website prüfen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [400, 360],
+      "parameters": {
+        "method": "GET",
+        "url": "https://PLACEHOLDER_DEINE_DOMAIN.de",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "retry": {
+            "retryOnFail": true,
+            "maxTries": 2,
+            "waitBetweenTries": 3000
+          },
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "node-if-03",
+      "name": "Status ungleich 200?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [640, 360],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-status",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-alert-04",
+      "name": "Ausfall-Alarm senden",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [880, 340],
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/PLACEHOLDER_SLACK_WEBHOOK",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"🚨 ACHTUNG: Website-Check fehlgeschlagen!\\nStatus-Code: {{ $json.statusCode || 'Timeout / nicht erreichbar' }}\\nBitte sofort prüfen.\"\n}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Alle 15 Minuten prüfen": {
+      "main": [
+        [
+          {
+            "node": "Website prüfen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Website prüfen": {
+      "main": [
+        [
+          {
+            "node": "Status ungleich 200?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status ungleich 200?": {
+      "main": [
+        [
+          {
+            "node": "Ausfall-Alarm senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

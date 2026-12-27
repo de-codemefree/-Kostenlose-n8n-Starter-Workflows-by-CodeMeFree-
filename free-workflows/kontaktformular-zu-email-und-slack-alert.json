@@ -1,0 +1,135 @@
+{
+  "name": "CodeMeFree Starter: Kontaktformular -> Normalisierung & Team-Alert",
+  "nodes": [
+    {
+      "id": "sticky-overview-01",
+      "name": "Übersicht",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [140, 80],
+      "parameters": {
+        "content": "## 🚀 Kontaktformular zu Team-Alert\n\nDieses kostenlose Starter-Template von **CodeMeFree.de** nimmt neue Website-Anfragen per Webhook entgegen, bereinigt Name & E-Mail-Adresse und schickt sofort eine strukturierte Meldung an dein Team (Slack / Webhook).\n\n1. Webhook-URL kopieren\n2. Ziel-Webhook eintragen\n3. Testen & aktivieren",
+        "height": 220,
+        "width": 360,
+        "color": 3
+      }
+    },
+    {
+      "id": "sticky-creds-02",
+      "name": "Zugangsdaten",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [540, 80],
+      "parameters": {
+        "content": "## 🔑 Einrichtung\n\nÖffne den Node **Team-Benachrichtigung senden** und ersetze `https://hooks.slack.com/services/PLACEHOLDER_SLACK_WEBHOOK` durch deine eigene Slack-, Teams- oder Discord-Webhook-URL.\n\nMehr Templates: https://codemefree.de/workflows/",
+        "height": 220,
+        "width": 340,
+        "color": 1
+      }
+    },
+    {
+      "id": "node-webhook-01",
+      "name": "Kontaktformular Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 360],
+      "webhookId": "codemefree-kontakt-starter",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "kontakt-anfrage",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-set-02",
+      "name": "Felder bereinigen",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [440, 360],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f-name",
+              "name": "name",
+              "value": "={{ ($json.body.name || 'Unbekannt').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "f-email",
+              "name": "email",
+              "value": "={{ ($json.body.email || '').trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "f-topic",
+              "name": "topic",
+              "value": "={{ ($json.body.topic || 'Allgemeine Anfrage').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "f-msg",
+              "name": "message",
+              "value": "={{ ($json.body.message || '').trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-http-03",
+      "name": "Team-Benachrichtigung senden",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [720, 360],
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/PLACEHOLDER_SLACK_WEBHOOK",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"📩 Neue Anfrage über die Website\\n*Name:* {{ $json.name }}\\n*E-Mail:* {{ $json.email }}\\n*Thema:* {{ $json.topic }}\\n*Nachricht:* {{ $json.message }}\"\n}",
+        "options": {
+          "retry": {
+            "retryOnFail": true,
+            "maxTries": 3,
+            "waitBetweenTries": 1500
+          },
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Kontaktformular Webhook": {
+      "main": [
+        [
+          {
+            "node": "Felder bereinigen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Felder bereinigen": {
+      "main": [
+        [
+          {
+            "node": "Team-Benachrichtigung senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
