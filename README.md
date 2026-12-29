@@ -13,8 +13,9 @@ Alle Templates sind:
 
 | Workflow-Datei | Nutzen | Einrichtungszeit |
 | :--- | :--- | :---: |
+| [`website-uptime-ssl-monitor-v2.json`](./free-workflows/website-uptime-ssl-monitor-v2.json) | **Neu (v2):** Prüft alle 15 Min. Website-Uptime & optionalen Seiteninhalt (fängt HTTP-200-Fehlerseiten ab), alarmiert erst nach 2 Fehlern (1× DOWN, 1× RECOVERY ohne Spam) und überwacht echte SSL-Restlaufzeiten (30/14/7 Tage, 1×/24h via CertSpotter, 0 API-Keys). 👉 [Ausführliche Anleitung & Direkt-Download](https://codemefree.de/kostenlos-website-uptime-ssl-monitor-n8n/) | ~2 Min. |
 | [`kontaktformular-zu-email-und-slack-alert.json`](./free-workflows/kontaktformular-zu-email-und-slack-alert.json) | Nimmt Website-Kontaktformulare per Webhook entgegen, bereinigt die Felder (E-Mail kleinschreiben, Leerzeichen entfernen) und sendet sofort eine übersichtliche Team-Benachrichtigung. | ~5 Min. |
-| [`website-uptime-monitor-mit-alarm.json`](./free-workflows/website-uptime-monitor-mit-alarm.json) | Prüft alle 15 Minuten automatisch die Erreichbarkeit deiner Website oder deines Online-Shops (inkl. Retry gegen Fehlalarme) und schlägt bei Ausfall sofort Alarm. | ~5 Min. |
+| [`website-uptime-monitor-mit-alarm.json`](./free-workflows/website-uptime-monitor-mit-alarm.json) | Schmale v1-Basisversion: Prüft alle 15 Minuten auf HTTP 200 OK und schlägt bei Ausfall Alarm. | ~5 Min. |
 
 ---
 
