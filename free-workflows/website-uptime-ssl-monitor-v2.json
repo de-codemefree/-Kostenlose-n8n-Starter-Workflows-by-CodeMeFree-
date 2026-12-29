@@ -1,0 +1,424 @@
+{
+  "name": "CodeMeFree Starter v2: Website Uptime, Content & SSL Expiry Monitor",
+  "nodes": [
+    {
+      "id": "sticky-v2-overview",
+      "name": "Overview (v2 Features)",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [80, 40],
+      "parameters": {
+        "content": "## 🛡️ Website Uptime, Content & SSL Monitor (v2)\n\nBuilt with community feedback from the n8n Forum:\n- **Consecutive failure threshold** (default: 2 failed checks before alerting)\n- **Page content check** (catches HTTP 200 error pages)\n- **Stateful outage & recovery alerts** via `$getWorkflowStaticData('global')` (zero channel spam, notifies once on DOWN and once on RECOVERY)\n- **Real SSL expiry monitoring** (days remaining with configurable 30 / 14 / 7-day thresholds, checked once per 24h)\n\nFree starter by **CodeMeFree.de** (`active: false` on import, zero external DB needed).",
+        "height": 270,
+        "width": 440,
+        "color": 3
+      }
+    },
+    {
+      "id": "sticky-v2-setup",
+      "name": "Quick Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [560, 40],
+      "parameters": {
+        "content": "## 🔑 1-Minute Setup (Edit ONLY 'Config (Edit Here)')\n\nOpen **Config (Edit Here)** and adjust:\n1. `targetUrl`: your full URL (e.g. `https://example.com`)\n2. `expectedText`: optional keyword that must exist in the HTML (leave empty to check HTTP 200 only)\n3. `failureThreshold`: consecutive failed checks before alerting (`2` or `3`)\n4. `sslWarnDays`: comma-separated thresholds (default `30,14,7`)\n5. `webhookUrl`: your Slack / Discord / Teams webhook URL\n\nThen activate the workflow. *(Note: Workflow Static Data persists automatically on active/scheduled runs.)*",
+        "height": 270,
+        "width": 460,
+        "color": 1
+      }
+    },
+    {
+      "id": "sticky-v2-branches",
+      "name": "Branch Architecture",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1060, 40],
+      "parameters": {
+        "content": "## 🔀 Two Smart Branches\n\n**Top Branch (Every 15 min):**\nChecks HTTP 200 + optional body text → tracks streak & up/down state → alerts **once** on outage, **once** on recovery.\n\n**Bottom Branch (Auto-throttled to 1x / 24h):**\nChecks public Certificate Transparency data (CertSpotter, zero API key, works in n8n Cloud & hardened Docker) → alerts **once per crossed threshold** (30d, 14d, 7d) and resets automatically after renewal.",
+        "height": 270,
+        "width": 420,
+        "color": 2
+      }
+    },
+    {
+      "id": "node-schedule-v2",
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [100, 480],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-config-v2",
+      "name": "Config (Edit Here)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [340, 480],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-target-url",
+              "name": "targetUrl",
+              "value": "https://PLACEHOLDER_YOUR_DOMAIN.de",
+              "type": "string"
+            },
+            {
+              "id": "cfg-expected-text",
+              "name": "expectedText",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "cfg-failure-threshold",
+              "name": "failureThreshold",
+              "value": 2,
+              "type": "number"
+            },
+            {
+              "id": "cfg-ssl-warn-days",
+              "name": "sslWarnDays",
+              "value": "30,14,7",
+              "type": "string"
+            },
+            {
+              "id": "cfg-webhook-url",
+              "name": "webhookUrl",
+              "value": "https://hooks.slack.com/services/PLACEHOLDER_SLACK_WEBHOOK",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-http-uptime-v2",
+      "name": "Check Website (HTTP + Content)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [620, 380],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.targetUrl }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "node-eval-uptime-v2",
+      "name": "Evaluate Uptime, Content & State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 380],
+      "parameters": {
+        "jsCode": "const cfg = $('Config (Edit Here)').first().json;\nconst res = $input.first().json;\nconst staticData = $getWorkflowStaticData('global');\n\nconst targetUrl = String(cfg.targetUrl || '').trim();\nconst expectedText = String(cfg.expectedText || '').trim();\nconst failureThreshold = Math.max(1, Number(cfg.failureThreshold) || 2);\n\nconst statusCode = Number(res.statusCode || 0);\nconst rawBody = res.body ?? res.data ?? '';\nconst bodyText = typeof rawBody === 'string' ? rawBody : JSON.stringify(rawBody);\nconst statusOk = statusCode === 200;\nconst contentOk = !expectedText || bodyText.toLowerCase().includes(expectedText.toLowerCase());\nconst isHealthy = statusOk && contentOk;\n\nlet reason = 'OK';\nif (!statusOk) {\n  reason = statusCode ? `HTTP ${statusCode}` : 'Timeout / Connection failed';\n} else if (!contentOk) {\n  reason = `HTTP 200 returned, but expected text \"${expectedText}\" was missing (possible error page)`;\n}\n\nif (typeof staticData.consecutiveFailures !== 'number') staticData.consecutiveFailures = 0;\nif (!staticData.alertState) staticData.alertState = 'up';\n\nlet shouldNotify = false;\nlet eventType = 'NOOP';\nlet message = '';\nconst nowIso = new Date().toISOString();\n\nif (!isHealthy) {\n  staticData.consecutiveFailures += 1;\n  if (staticData.consecutiveFailures >= failureThreshold && staticData.alertState !== 'down') {\n    staticData.alertState = 'down';\n    staticData.downSince = nowIso;\n    shouldNotify = true;\n    eventType = 'DOWN';\n    message = `🚨 WEBSITE DOWN: ${targetUrl}\\nReason: ${reason}\\nConsecutive failed checks: ${staticData.consecutiveFailures}/${failureThreshold}\\nDetected at: ${nowIso}`;\n  }\n} else {\n  const wasDown = staticData.alertState === 'down';\n  let downtimeMin = 0;\n  if (wasDown && staticData.downSince) {\n    downtimeMin = Math.max(1, Math.round((Date.now() - Date.parse(staticData.downSince)) / 60000));\n  }\n  staticData.consecutiveFailures = 0;\n  staticData.alertState = 'up';\n  staticData.downSince = null;\n\n  if (wasDown) {\n    shouldNotify = true;\n    eventType = 'RECOVERY';\n    message = `✅ WEBSITE RECOVERED: ${targetUrl}\\nStatus: HTTP 200 OK${expectedText ? ' + expected content verified' : ''}\\nApprox. outage duration: ~${downtimeMin} min\\nRecovered at: ${nowIso}`;\n  }\n}\n\nreturn [{\n  json: {\n    targetUrl,\n    webhookUrl: cfg.webhookUrl,\n    statusCode,\n    isHealthy,\n    reason,\n    consecutiveFailures: staticData.consecutiveFailures,\n    alertState: staticData.alertState,\n    eventType,\n    shouldNotify,\n    message\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-if-uptime-v2",
+      "name": "Send Uptime Alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1140, 380],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-uptime-notify",
+              "leftValue": "={{ $json.shouldNotify }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-alert-uptime-v2",
+      "name": "Send Uptime / Recovery Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1380, 360],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.webhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.message }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "node-ssl-gate-v2",
+      "name": "SSL Check Due? (1x/24h)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [620, 620],
+      "parameters": {
+        "jsCode": "const cfg = $input.first().json;\nconst staticData = $getWorkflowStaticData('global');\nconst rawUrl = String(cfg.targetUrl || '').trim();\n\n// Extract clean hostname without requiring Node's URL built-in\nconst hostMatch = rawUrl.replace(/^https?:\\/\\//i, '').split('/')[0].split(':')[0].toLowerCase();\nconst domain = hostMatch.replace(/^www\\./, '');\n\nconst now = Date.now();\nconst lastRun = Number(staticData.lastSslCheckMs || 0);\nconst hoursSinceLast = (now - lastRun) / 3600000;\nconst isPlaceholder = !domain || domain.includes('placeholder');\nconst sslCheckDue = !isPlaceholder && (lastRun === 0 || hoursSinceLast >= 23);\n\nreturn [{\n  json: {\n    targetUrl: rawUrl,\n    domain,\n    sslWarnDays: cfg.sslWarnDays || '30,14,7',\n    webhookUrl: cfg.webhookUrl,\n    sslCheckDue\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-if-ssl-due-v2",
+      "name": "Run SSL Check Now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [860, 620],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-ssl-due",
+              "leftValue": "={{ $json.sslCheckDue }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-http-ssl-v2",
+      "name": "Fetch SSL Certificate (CertSpotter)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1100, 600],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.certspotter.com/v1/issuances?domain={{ $json.domain }}&include_subdomains=false&expand=dns_names",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "node-eval-ssl-v2",
+      "name": "Evaluate SSL Expiry (30/14/7d)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1340, 600],
+      "parameters": {
+        "jsCode": "const cfg = $('SSL Check Due? (1x/24h)').first().json;\nconst res = $input.first().json;\nconst staticData = $getWorkflowStaticData('global');\n\nconst domain = cfg.domain;\nconst thresholds = String(cfg.sslWarnDays || '30,14,7')\n  .split(',')\n  .map((s) => Number(s.trim()))\n  .filter((n) => Number.isFinite(n) && n > 0)\n  .sort((a, b) => a - b); // ascending: [7, 14, 30]\n\nif (res.statusCode !== 200 || !Array.isArray(res.body || res.data)) {\n  return [{\n    json: {\n      domain,\n      shouldNotifySsl: false,\n      error: `CertSpotter returned HTTP ${res.statusCode || 'unknown'}`\n    }\n  }];\n}\n\nconst certs = (res.body || res.data).filter((c) => c && c.not_after && !c.revoked);\nif (certs.length === 0) {\n  return [{ json: { domain, shouldNotifySsl: false, error: 'No active certificate found in CT logs' } }];\n}\n\n// Pick the certificate with the furthest valid expiry date (most recently renewed cert)\ncerts.sort((a, b) => Date.parse(b.not_after) - Date.parse(a.not_after));\nconst latest = certs[0];\nconst expiryMs = Date.parse(latest.not_after);\nconst daysRemaining = Math.floor((expiryMs - Date.now()) / 86400000);\n\n// Mark successful SSL check timestamp\nstaticData.lastSslCheckMs = Date.now();\n\n// Find the most urgent threshold crossed (e.g. <=7, <=14, <=30)\nconst crossedThreshold = thresholds.find((t) => daysRemaining <= t) ?? null;\nconst lastAlerted = staticData.lastSslThresholdAlerted ?? null;\n\nlet shouldNotifySsl = false;\nlet sslMessage = '';\n\nif (crossedThreshold === null) {\n  // Certificate renewed or safely above all thresholds -> reset alert state\n  staticData.lastSslThresholdAlerted = null;\n} else if (lastAlerted === null || crossedThreshold < lastAlerted) {\n  // Only alert once per threshold step (e.g. once at <=30d, once at <=14d, once at <=7d)\n  staticData.lastSslThresholdAlerted = crossedThreshold;\n  shouldNotifySsl = true;\n  const icon = daysRemaining <= 7 ? '🚨' : '⚠️';\n  sslMessage = `${icon} SSL CERTIFICATE EXPIRING SOON: ${domain}\\nDays remaining: ${daysRemaining} days (threshold: <= ${crossedThreshold} days)\\nExpires on: ${latest.not_after}\\nPlease verify auto-renewal before expiration.`;\n}\n\nreturn [{\n  json: {\n    domain,\n    webhookUrl: cfg.webhookUrl,\n    daysRemaining,\n    expiresAt: latest.not_after,\n    crossedThreshold,\n    shouldNotifySsl,\n    sslMessage\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-if-ssl-alert-v2",
+      "name": "Send SSL Alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1580, 600],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-ssl-notify",
+              "leftValue": "={{ $json.shouldNotifySsl }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-alert-ssl-v2",
+      "name": "Send SSL Expiry Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1820, 580],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.webhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.sslMessage }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Config (Edit Here)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config (Edit Here)": {
+      "main": [
+        [
+          {
+            "node": "Check Website (HTTP + Content)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "SSL Check Due? (1x/24h)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Website (HTTP + Content)": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Uptime, Content & State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Uptime, Content & State": {
+      "main": [
+        [
+          {
+            "node": "Send Uptime Alert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Uptime Alert?": {
+      "main": [
+        [
+          {
+            "node": "Send Uptime / Recovery Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SSL Check Due? (1x/24h)": {
+      "main": [
+        [
+          {
+            "node": "Run SSL Check Now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run SSL Check Now?": {
+      "main": [
+        [
+          {
+            "node": "Fetch SSL Certificate (CertSpotter)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch SSL Certificate (CertSpotter)": {
+      "main": [
+        [
+          {
+            "node": "Evaluate SSL Expiry (30/14/7d)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate SSL Expiry (30/14/7d)": {
+      "main": [
+        [
+          {
+            "node": "Send SSL Alert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send SSL Alert?": {
+      "main": [
+        [
+          {
+            "node": "Send SSL Expiry Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
